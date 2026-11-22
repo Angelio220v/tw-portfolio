@@ -86,9 +86,9 @@ reports.
    and delivery aggregators go through one lifecycle and one kitchen queue.
 2. **Kitchen routing.** Each dish goes to the right kitchen station. The
    order becomes ready when all its dishes are ready.
-3. **Central menu with local overrides.** The company defines menu items
-   once. Each location or country has its own price lists, recipe
-   variants, and availability.
+3. **Shared menus.** The company defines menu items once and combines
+   them into menus with prices. One menu can serve many sales channels and
+   locations. Each location has its own stop list.
 4. **Multi-location access control.** One user account can work in one
    location, a region, or the whole company, depending on assigned roles.
 5. **Channel synchronization.** Menu, price, and stop-list changes reach
@@ -120,6 +120,11 @@ ServeFlow doesn't:
 - Work without an internet connection.
 - Support franchise models. Every location belongs to the customer's
   company.
+- Handle settlements between the restaurant and delivery aggregators.
+  The guest pays the aggregator, and the aggregator pays the restaurant
+  under their contract.
+- Deliver website orders. Website orders are pickup only.
+- Handle table reservations.
 - Handle accounting, payroll, or HR.
 
 ## Success metrics

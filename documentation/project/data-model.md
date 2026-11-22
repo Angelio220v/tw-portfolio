@@ -11,6 +11,9 @@ their key attributes, and the relationships between them. It's a logical
 model. It doesn't define database tables, indexes, or technical fields
 such as `created_at`.
 
+The diagrams show business attributes only. Identifiers and references to
+other entities aren't attributes: the lines between entities show them.
+
 The model has four areas:
 
 - [Organization and access](#organization-and-access): customers,
@@ -23,220 +26,208 @@ The model has four areas:
 ## Organization and access
 
 An **organization** is a ServeFlow customer: one company with one
-subscription. An organization has one or more **locations**. Locations can
-form **regions**, so that a regional manager can work with a group of
-locations.
+subscription. An organization has one or more **locations**.
+
+**Countries**, **regions**, and **localities** are the general geographic
+entities used by all organizations. A country contains
+regions, a region contains localities, and each location is in one
+locality. The locality defines the time zone of the location.
 
 A **user** gets access through **role assignments**. Each role assignment
-links a user to a role within a scope: one location, one region, or the
-whole organization. One user can have several role assignments.
+links a user to a role within a scope. The scope is the whole organization,
+a geographic area (a country, a region, or a locality), or one location. A
+geographic scope covers only the locations of the user's organization in
+that area. When the organization opens a new location in the area, users
+with that scope get access to it automatically. One user can have several
+role assignments.
 
 ```mermaid
 erDiagram
-    Organization ||--o{ Region : "groups locations into"
     Organization ||--|{ Location : has
-    Region |o--o{ Location : contains
+    Country ||--o{ Region : contains
+    Region ||--o{ Locality : contains
+    Locality ||--o{ Location : contains
     Organization ||--o{ User : employs
     User ||--|{ RoleAssignment : has
     Role ||--o{ RoleAssignment : "is granted in"
 
     Organization {
-        uuid id PK
         string name
+        string registration_number
         string subscription_plan
     }
+    Country {
+        string name
+        string iso_code
+    }
     Region {
-        uuid id PK
-        uuid organization_id FK
         string name
     }
+    Locality {
+        string name
+        string time_zone
+    }
     Location {
-        uuid id PK
-        uuid organization_id FK
-        uuid region_id FK "optional"
         string name
         string address
-        string currency "ISO 4217, for example EUR"
-        string time_zone "IANA, for example Europe/Riga"
+        string currency
+        float latitude
+        float longitude
         string tax_profile
         string[] languages
     }
     User {
-        uuid id PK
-        uuid organization_id FK
         string name
         string email
-        string status "active, blocked"
+        string phone_number
     }
     Role {
-        string code PK "owner, manager, waiter, cook"
+        string code
         string[] permissions
     }
     RoleAssignment {
-        uuid id PK
-        uuid user_id FK
-        string role_code FK
-        string scope_type "organization, region, location"
-        uuid scope_id
+        string scope_type "organization, country, region, locality, location"
+        string scope "for example, Vidzeme or Riga Center"
     }
 ```
 
 | Entity | Description |
 |---|---|
-| Organization | A ServeFlow customer. Owns all other data. |
-| Region | A named group of locations, for example "Latvia" or "Riga". A location belongs to one region or to none. |
-| Location | A place that sells and prepares food: a restaurant, café, bar, or dark kitchen. Stores the country-specific settings: currency, time zone, taxes, and languages. |
+| Organization | A ServeFlow customer. Owns its locations, users, menus, and orders. |
+| Country | A country in the geographic reference list, for example Latvia. |
+| Region | A part of a country, for example Vidzeme. |
+| Locality | A city, town, or village, for example Riga. Defines the time zone of its locations. |
+| Location | A place that sells and prepares food: a restaurant, café, bar, or dark kitchen. Stores the local settings: address, coordinates, currency, taxes, and languages. |
 | User | A person who works with ServeFlow: an owner, manager, waiter, or cook. Guests aren't users. |
 | Role | A set of permissions. ServeFlow provides a fixed list of roles. |
-| Role assignment | Grants a role to a user within a scope. For example, "Waiter in Riga Center" or "Manager in the Latvia region". |
+| Role assignment | Grants a role to a user within a scope. For example, "Waiter in Riga Center" or "Manager in Vidzeme". |
 
 ## Menu
 
+All menu entities belong to one organization. An organization never uses
+the menus, menu items, modifiers, or ingredients of another organization.
+The diagram doesn't show this ownership.
+
 A **menu item** is anything a customer sells: a dish, a drink, or a
 combo. The organization defines each menu item once. **Categories** group
-menu items, for example "Soups" or "Drinks".
+menu items, for example "Soups" or "Drinks". Categories are common for the
+whole organization.
 
-A **menu** is a named set of menu items, for example "Dining room menu"
-or "Delivery menu". One menu item can be in several menus. Each sales
-channel of a location uses one menu.
+A **menu** defines what a sales channel sells and for how much. A menu
+includes menu items with their prices and sets the prices of modifiers.
+All prices in a menu are in one currency.
+
+Each sales channel of a location uses one menu. One menu can serve many
+sales channels and locations. For example, one "Delivery menu (EUR)" can
+serve the website and all delivery aggregators in all locations in Latvia.
+To change a price in all these channels, a manager changes it once.
 
 **Modifier groups** contain **modifiers**: options that a guest selects
-for a menu item, such as size or extra toppings. A modifier group sets
-how many modifiers a guest can select. One modifier group can be attached
-to many menu items, and one menu item can have many modifier groups.
+for a menu item. Many menu items can share one modifier group, and one
+menu item can have many modifier groups. The type of the group defines
+the selection rule:
 
-A **price list** sets prices in one currency for menu items and
-modifiers. Each location uses one price list. A sales channel can use its
-own price list, for example to set higher prices on a delivery
-aggregator.
+| Group type | Rule | Example |
+|---|---|---|
+| Required, one | The guest must select exactly one modifier. | Size: S, M, or L |
+| Optional, many | The guest can select any number of modifiers, or none. | Extras: cheese, bacon, jalapeño |
 
-A **recipe** lists the **ingredients** of a menu item. A menu item has
-one default recipe and can have recipe variants for a region or location.
-A modifier can also use ingredients: "Extra cheese" adds 30 g of cheese.
-ServeFlow uses recipes to report ingredient usage to the warehouse
-system.
+A menu item uses **ingredients** in set quantities. A modifier can add
+ingredients: "Extra cheese" adds 30 g of cheese. ServeFlow uses these
+quantities to report ingredient usage to the warehouse system. Each menu
+item has one recipe for all locations.
 
-**Availability** controls whether a menu item is on sale at a location.
-An unavailable menu item is on the stop list.
+The **stop list** of a location contains the menu items that are
+temporarily unavailable, for example when an ingredient runs out. A menu
+item on the stop list disappears from all sales channels of that location.
 
 ```mermaid
 erDiagram
+    Location ||--|{ SalesChannel : has
+    SalesChannel }o--|| Menu : uses
+    Menu }o--|{ MenuItem : "includes (price)"
+    Menu }o--o{ Modifier : "sets price of"
     Category ||--o{ MenuItem : groups
-    Menu }o--o{ MenuItem : includes
-    MenuItem }o--o{ ModifierGroup : "offers"
+    MenuItem }o--o{ ModifierGroup : offers
     ModifierGroup ||--|{ Modifier : contains
-    PriceList ||--o{ Price : contains
-    MenuItem ||--o{ Price : "is priced in"
-    Modifier ||--o{ Price : "is priced in"
-    MenuItem ||--|{ Recipe : "is made by"
-    Recipe ||--|{ RecipeLine : contains
-    Modifier ||--o{ RecipeLine : "adds"
-    Ingredient ||--o{ RecipeLine : "is used in"
-    MenuItem ||--o{ Availability : "is available at"
+    MenuItem }o--o{ Ingredient : "uses (quantity)"
+    Modifier }o--o{ Ingredient : "adds (quantity)"
+    Location }o--o{ MenuItem : "stop list"
 
     MenuItem {
-        uuid id PK
-        uuid organization_id FK
-        uuid category_id FK
         string name
         string description
+        string image
         string[] allergens
     }
     Category {
-        uuid id PK
-        uuid organization_id FK
         string name
     }
     Menu {
-        uuid id PK
-        uuid organization_id FK
         string name
+        string currency
     }
     ModifierGroup {
-        uuid id PK
-        uuid organization_id FK
-        string name "for example Size, Extras"
-        int min_selected "0 means optional"
-        int max_selected
+        string name
+        string type "required_one, optional_many"
     }
     Modifier {
-        uuid id PK
-        uuid modifier_group_id FK
-        string name "for example Large, Extra cheese"
-    }
-    PriceList {
-        uuid id PK
-        uuid organization_id FK
         string name
-        string currency "ISO 4217"
-    }
-    Price {
-        uuid price_list_id FK
-        uuid menu_item_id FK "or modifier_id"
-        uuid modifier_id FK "or menu_item_id"
-        decimal amount
-    }
-    Recipe {
-        uuid id PK
-        uuid menu_item_id FK
-        string scope_type "default, region, location"
-        uuid scope_id "empty for default"
-    }
-    RecipeLine {
-        uuid recipe_id FK "or modifier_id"
-        uuid modifier_id FK "or recipe_id"
-        uuid ingredient_id FK
-        decimal quantity
     }
     Ingredient {
-        uuid id PK
-        uuid organization_id FK
         string name
         string unit "g, ml, pcs"
-        string external_code "code in the warehouse system"
-    }
-    Availability {
-        uuid menu_item_id FK
-        uuid location_id FK
-        bool is_available
+        string warehouse_code
     }
 ```
 
 | Entity | Description |
 |---|---|
-| Menu item | A dish, drink, or combo. Has a name, description, and allergens. Has no price: prices come from price lists. |
+| Menu item | A dish, drink, or combo. Has no price: prices come from menus. |
 | Category | A section of the menu, for example "Soups". |
-| Menu | A named set of menu items that a sales channel uses. |
-| Modifier group | A set of options for a menu item with selection rules. "Size: select exactly 1" or "Extras: select up to 3". |
-| Modifier | One option in a modifier group. Can have a price and can use ingredients. |
-| Price list | Prices in one currency. Assigned to locations and, optionally, to sales channels. |
-| Price | The price of one menu item or one modifier in one price list. |
-| Recipe | The ingredients of a menu item. The default recipe applies everywhere unless a region or location has its own variant. |
-| Recipe line | One ingredient and its quantity in a recipe or a modifier. |
-| Ingredient | A product that the kitchen uses. Has a code that matches the warehouse system. |
-| Availability | Whether a menu item is on sale at a location. |
+| Menu | What a sales channel sells and for how much. |
+| Modifier group | A set of options for a menu item with a selection rule. |
+| Modifier | One option in a modifier group, for example "Large" or "Extra cheese". |
+| Ingredient | A product that the kitchen uses. The warehouse code matches the product in the warehouse system. |
 
-### One dish, one menu item
+Some relationships have their own attributes:
 
-If guests, the kitchen, and reports treat two things as the same dish, they're
-one menu item. Different prices or recipe variants in different
-countries don't create a new menu item. A different name or a different
-description on the menu does.
+| Relationship | Attribute | Example |
+|---|---|---|
+| Menu includes menu item | Price | Burger costs 9.50 in the delivery menu |
+| Menu sets price of modifier | Price | Extra cheese costs 1.00 in the delivery menu |
+| Menu item uses ingredient | Quantity | Burger uses 150 g of beef |
+| Modifier adds ingredient | Quantity | Extra cheese adds 30 g of cheese |
+| Location stop list | Start time | Burger is unavailable in Riga Center since 14:20 |
+
+### Menu rules
+
+- The currency of a menu matches the currency of every location that uses it.
+- If guests, the kitchen, and reports treat two things as the same dish,
+  they're one menu item. Different prices in different menus don't create
+  a new menu item. A different name, description, or recipe does.
 
 ## Orders and payments
 
-An **order** comes from one **sales channel** of a location: the dining
-room, the QR menu, the website, or a delivery aggregator. An order
-contains **order lines**. Each order line is one menu item with its
-selected modifiers.
+Each location has several **sales channels**: the dining room, the QR
+menu, the website, and one channel for each delivery aggregator. A sales
+channel belongs to one location. For example, the website of Riga Center
+and the website of Old Town are two sales channels, although the guest
+sees one website. Each sales channel uses one menu.
 
-The kitchen works with order lines, not with whole orders. Each order line
-goes to a **kitchen station**, such as the grill or the bar. A station
-prepares the menu items of the categories assigned to it.
+An **order** comes from one sales channel, and the sales channel defines
+the location of the order. An order contains **order lines**. Each order
+line is one menu item with the modifiers that the guest selected.
 
-A dining room order belongs to a **table**. A delivery order has a
-**delivery**: the courier and delivery status that the aggregator
-reports.
+The kitchen works with order lines, not with whole orders. Each location
+has **kitchen stations**, such as the grill or the bar. A kitchen station
+prepares the menu items of the categories assigned to it, so each order
+line goes to the station of its category. Within one location, each
+category belongs to one kitchen station.
+
+A dine-in order can have a **table**. A delivery order from an aggregator
+has a **courier pickup**: the details of the aggregator courier who
+collects the order.
 
 An order can have several **payments**, for example when guests split
 the bill. A payment can have **refunds**.
@@ -247,73 +238,50 @@ erDiagram
     SalesChannel }o--|| Menu : uses
     SalesChannel ||--o{ Order : receives
     Location ||--o{ Table : has
-    Table |o--o{ Order : "is served"
+    Table |o--o{ Order : "is assigned to"
     Order ||--|{ OrderLine : contains
-    OrderLine ||--o{ OrderLineModifier : has
+    OrderLine }o--|| MenuItem : "is for"
+    OrderLine }o--o{ Modifier : "has selected (price)"
     Location ||--|{ KitchenStation : has
-    KitchenStation ||--o{ OrderLine : prepares
-    Order ||--o| Delivery : has
+    KitchenStation }o--o{ Category : prepares
+    Order ||--o| CourierPickup : has
     Order ||--o{ Payment : "is paid by"
     Payment ||--o{ Refund : has
 
     SalesChannel {
-        uuid id PK
-        uuid location_id FK
-        uuid menu_id FK
-        uuid price_list_id FK "optional"
+        string name
         string type "dining_room, qr_menu, website, aggregator"
-        uuid connection_id FK "for aggregators"
     }
     Order {
-        uuid id PK
-        uuid location_id FK
-        uuid sales_channel_id FK
+        string number
         string external_id "order ID in the aggregator"
         string type "dine_in, pickup, delivery"
         string status
-        uuid table_id FK "dine-in only"
-        string guest_name "optional"
-        string guest_phone "optional"
+        string guest_name
+        string guest_phone
         decimal total
         string currency
     }
     OrderLine {
-        uuid id PK
-        uuid order_id FK
-        uuid menu_item_id FK
-        uuid kitchen_station_id FK
         int quantity
         decimal unit_price
         string status
-        string comment "for example no onion"
-    }
-    OrderLineModifier {
-        uuid order_line_id FK
-        uuid modifier_id FK
-        decimal price
+        string comment
     }
     KitchenStation {
-        uuid id PK
-        uuid location_id FK
-        string name "for example Grill, Bar"
-        uuid[] category_ids
+        string name
     }
     Table {
-        uuid id PK
-        uuid location_id FK
         string number
         int seats
     }
-    Delivery {
-        uuid order_id FK
-        string address
+    CourierPickup {
         string courier_name
-        string status
+        string pickup_code
+        string status "assigned, arriving, arrived, picked_up"
         datetime estimated_arrival
     }
     Payment {
-        uuid id PK
-        uuid order_id FK
         string method "terminal, card, apple_pay, google_pay"
         decimal amount
         string currency
@@ -321,8 +289,6 @@ erDiagram
         string provider_reference
     }
     Refund {
-        uuid id PK
-        uuid payment_id FK
         decimal amount
         string reason
         string status
@@ -331,79 +297,119 @@ erDiagram
 
 | Entity | Description |
 |---|---|
-| Sales channel | A way a location sells: dining room, QR menu, website, or a specific delivery aggregator. Defines which menu and price list apply. |
-| Order | A guest order. Stores only the guest contact data that the channel provides. See [Guest data](#guest-data). |
+| Sales channel | A way one location sells: the dining room, QR menu, website, or a specific delivery aggregator. |
+| Order | A guest order in one location. Stores only the guest contact data that the channel provides. See [Guest data](#guest-data). |
 | Order line | One menu item in an order with its quantity, price, comment, and kitchen status. |
-| Order line modifier | A modifier that the guest selected for an order line, with its price at the time of the order. |
 | Kitchen station | A part of the kitchen that prepares certain categories, for example the grill or the bar. |
 | Table | A table in the dining room. |
-| Delivery | Delivery details from the aggregator: address, courier, status, and estimated arrival. |
+| Courier pickup | Details of the aggregator courier who collects a delivery order. The aggregator reports them. |
 | Payment | A payment for an order: on a payment terminal, by card, by Apple Pay, or by Google Pay. |
 | Refund | A full or partial refund of a payment. |
+
+Some relationships have their own attributes:
+
+| Relationship | Attribute | Example |
+|---|---|---|
+| Order line has selected modifier | Price | Extra cheese for 1.00, copied from the menu when the guest placed the order |
+
+### Order rules
+
+- **One order, one location.** One kitchen prepares an order. A guest who
+  orders from two locations places two orders.
+- **Fixed prices.** An order line copies the prices from the menu when the
+  guest places the order. Later menu changes don't change existing orders.
+- **Order types by channel:**
+
+  | Sales channel | Order types |
+  |---|---|
+  | Dining room, QR menu | Dine-in |
+  | Website | Pickup |
+  | Delivery aggregator | Delivery, pickup |
+
+- **No own delivery.** ServeFlow doesn't deliver orders. For aggregator
+  delivery orders, it tracks the courier pickup. Website orders are pickup
+  only.
+- **Payments.** ServeFlow records payments only for orders from the dining
+  room, QR menu, and website. For aggregator orders, the guest pays the
+  aggregator. The aggregator settles with the restaurant under their
+  contract, for example by a monthly invoice minus the aggregator fee.
+  These settlements are out of scope.
 
 ### Guest data
 
 ServeFlow doesn't store guests as a separate entity. An order stores only
-the contact data that its sales channel provides:
+the contact data that it needs:
 
 | Sales channel | Guest data in the order |
 |---|---|
-| Delivery aggregator | First name, delivery address, and a phone number if the aggregator provides one |
-| Website, QR menu | Name and phone number for pickup or delivery |
-| Dining room | None. The order belongs to a table. |
+| Delivery aggregator | First name, and a phone number if the aggregator provides one. ServeFlow doesn't store the delivery address: the aggregator delivers the order. |
+| Website | Name and phone number for pickup |
+| Dining room, QR menu | None. A dine-in order can have a table instead. |
 
 ## Integrations
 
-A **connection** links a location to an external system: a delivery
-aggregator, a warehouse system, or a payment provider. An aggregator
-connection creates a sales channel.
+A **connection** links a location to an external system. Each connection
+type has its own purpose:
+
+| Connection type | What ServeFlow does |
+|---|---|
+| Delivery aggregator | Creates a sales channel for the location. Receives orders, sends order status updates, and publishes the menu and stop list. |
+| Warehouse system | Sends ingredient usage for sold menu items. Receives stock levels and adds menu items with missing ingredients to the stop list. |
+| Payment provider | Processes payments and refunds for orders from the dining room, QR menu, and website. |
 
 An organization's IT team or integrator uses **API clients** to call the
-ServeFlow API and **webhook subscriptions** to receive events.
+ServeFlow API and **webhook subscriptions** to receive events, such as
+order status changes.
 
 ```mermaid
 erDiagram
     Location ||--o{ Connection : has
-    Connection ||--o| SalesChannel : "creates"
+    Connection ||--o| SalesChannel : creates
+    Connection ||--o{ Payment : processes
     Organization ||--o{ ApiClient : has
     Organization ||--o{ WebhookSubscription : has
 
     Connection {
-        uuid id PK
-        uuid location_id FK
         string type "aggregator, warehouse, payment"
         string provider
+        string external_id "for example, the store ID in the aggregator"
         string status "active, paused, error"
         json settings
     }
     ApiClient {
-        uuid id PK
-        uuid organization_id FK
         string name
         string client_id
         string[] scopes
     }
     WebhookSubscription {
-        uuid id PK
-        uuid organization_id FK
         string url
         string[] event_types
-        string status
+        string status "active, disabled"
     }
 ```
 
 | Entity | Description |
 |---|---|
-| Connection | A link between a location and an external system, with its settings and status. |
+| Connection | A link between a location and an external system. Stores the connection settings and status. |
 | API client | Credentials that an integrator uses to call the ServeFlow API. Scopes limit what the client can do. |
 | Webhook subscription | An endpoint that receives ServeFlow events, such as order status changes. |
 
-## Assumptions to confirm
+## Model decisions
 
-- A menu is a named set of menu items that a sales channel uses. Menus
-  have no time schedules, such as "Breakfast until 11:00".
-- A sales channel can override the location price list.
-- Kitchen stations get order lines by category.
-- Table reservations are out of scope.
-- ServeFlow doesn't store hardware devices, such as kitchen displays, as
-  entities.
+- **No menu schedules.** A menu is always active. Menus such as "Breakfast
+  until 11:00" are out of scope.
+- **No table reservations.** Reservations aren't orders, and ServeFlow
+  doesn't handle them.
+- **Devices aren't entities.** Kitchen displays, waiter tablets, and other
+  devices run ServeFlow applications. A device signs in and selects its
+  location and, for a kitchen display, its kitchen station. ServeFlow then
+  sends the order lines of that station to the device. When a cook marks a
+  dish as ready, the application calls the ServeFlow API.
+- **One connection for each location.** Each location has its own
+  connections to external systems. For example, a chain has a separate
+  store for each location in a delivery aggregator. A company that uses
+  one warehouse system for all locations has one connection for each
+  location.
+- **One currency for each location.** The currency is a setting of the
+  location. Locations that accept a second currency, for example euros at
+  some places in Czechia, are out of scope.
