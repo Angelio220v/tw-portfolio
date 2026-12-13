@@ -24,7 +24,7 @@ the same account, not in a new system.
 ## Problem
 
 A typical restaurant sells through several channels at once: the dining
-room, its own website, and two or three delivery aggregators. Each channel
+room, the counter, and two or three delivery aggregators. Each channel
 comes with its own tools. As a result:
 
 - Staff accept orders on several tablets and retype them into the main
@@ -58,12 +58,13 @@ to the account type.
 
 | User | Application | Main tasks |
 |---|---|---|
-| Guest | QR menu, ordering website | Browse the menu, place and pay for an order |
+| Guest | Self-service kiosk | Browse the menu, place and pay for a pickup order |
 | Waiter | Waiter app (phone or tablet) | Take orders at the table, send them to the kitchen, take payment on a payment terminal |
+| Cashier | Cashier app (tablet) | Take pickup orders at the counter, take payment on a payment terminal, hand over ready orders |
 | Cook | Kitchen display | See orders by kitchen station, mark dishes as ready |
 | Location manager | Management console (web) | Manage the stop list, staff, and local prices |
 | Regional manager, owner | Management console (web) | Manage the company menu, locations, and reports |
-| Customer IT team, integrator | Developer portal, API | Connect ServeFlow to the warehouse, website, and other systems |
+| Customer IT team, integrator | Developer portal, API | Connect ServeFlow to the warehouse and other systems |
 | ServeFlow support and operations | Back office (internal) | Onboard customers, monitor integrations, resolve incidents |
 
 Couriers aren't ServeFlow users. Delivery aggregators assign their own
@@ -82,8 +83,9 @@ reports.
 
 ## Key capabilities
 
-1. **Unified order flow.** Orders from the dining room, QR menu, website,
-   and delivery aggregators go through one lifecycle and one kitchen queue.
+1. **Unified order flow.** Orders from the dining room, counter,
+   self-service kiosks, and delivery aggregators go through one kitchen
+   queue.
 2. **Kitchen routing.** Each dish goes to the right kitchen station. The
    order becomes ready when all its dishes are ready.
 3. **Shared menus.** The company defines menu items once and combines
@@ -102,8 +104,7 @@ reports.
 | System | Direction | Purpose |
 |---|---|---|
 | Delivery aggregators | Both | Receive orders, send status updates, track the courier, publish the menu and stop list |
-| Ordering website | Both | Create orders, get the menu and order status |
-| Payment provider | Both | Take online payments by card, Apple Pay, or Google Pay. Take payments on payment terminals at the table. Process refunds |
+| Payment provider | Both | Take payments by card, Apple Pay, or Google Pay on payment terminals: at the table, at the counter, and in self-service kiosks. Process refunds |
 | Warehouse or ERP systems | Both | Send sales for ingredient write-off, receive stock levels to update the stop list |
 
 ## Out of scope
@@ -123,7 +124,10 @@ ServeFlow doesn't:
 - Handle settlements between the restaurant and delivery aggregators.
   The guest pays the aggregator, and the aggregator pays the restaurant
   under their contract.
-- Deliver website orders. Website orders are pickup only.
+- Take orders through the restaurant's own website or mobile app. Guests
+  order delivery and pickup through delivery aggregators.
+- Let guests order or pay from their own phones at the table, for example
+  through a QR menu. Waiters take orders and payments in the dining room.
 - Handle table reservations.
 - Handle accounting, payroll, or HR.
 
@@ -141,7 +145,7 @@ ServeFlow doesn't:
 - Each location has a stable internet connection.
 - Delivery aggregators accept menus, send orders, and report courier
   status through their partner APIs.
-- The payment provider supports online payments and payment terminals
+- The payment provider connects payment terminals and self-service kiosks
   through one API.
 - The customer's warehouse or ERP system can export stock levels and
   import sales, either through an API or through files.

@@ -119,7 +119,7 @@ All prices in a menu are in one currency.
 
 Each sales channel of a location uses one menu. One menu can serve many
 sales channels and locations. For example, one "Delivery menu (EUR)" can
-serve the website and all delivery aggregators in all locations in Latvia.
+serve all delivery aggregators in all locations in Latvia.
 To change a price in all these channels, a manager changes it once.
 
 **Modifier groups** contain **modifiers**: options that a guest selects
@@ -159,6 +159,7 @@ erDiagram
         string description
         string image
         string[] allergens
+        int preparation_time "minutes"
     }
     Category {
         string name
@@ -183,7 +184,7 @@ erDiagram
 
 | Entity | Description |
 |---|---|
-| Menu item | A dish, drink, or combo. Has no price: prices come from menus. |
+| Menu item | A dish, drink, or combo. Has no price: prices come from menus. Has a preparation time that ServeFlow uses for scheduled orders. |
 | Category | A section of the menu, for example "Soups". |
 | Menu | What a sales channel sells and for how much. |
 | Modifier group | A set of options for a menu item with a selection rule. |
@@ -209,11 +210,12 @@ Some relationships have their own attributes:
 
 ## Orders and payments
 
-Each location has several **sales channels**: the dining room, the QR
-menu, the website, and one channel for each delivery aggregator. A sales
-channel belongs to one location. For example, the website of Riga Center
-and the website of Old Town are two sales channels, although the guest
-sees one website. Each sales channel uses one menu.
+Each location has several **sales channels**: the dining room, the
+counter, the self-service kiosks, and one channel for each delivery
+aggregator. A sales channel belongs to one location. For
+example, Riga Center and Old Town both sell through Bolt Food: these are
+two sales channels, although the guest sees one restaurant brand in the
+app. Each sales channel uses one menu.
 
 An **order** comes from one sales channel, and the sales channel defines
 the location of the order. An order contains **order lines**. Each order
@@ -250,13 +252,14 @@ erDiagram
 
     SalesChannel {
         string name
-        string type "dining_room, qr_menu, website, aggregator"
+        string type "dining_room, counter, kiosk, aggregator"
     }
     Order {
         string number
         string external_id "order ID in the aggregator"
         string type "dine_in, pickup, delivery"
         string status
+        datetime scheduled_for "empty for as soon as possible"
         string guest_name
         string guest_phone
         decimal total
@@ -282,7 +285,7 @@ erDiagram
         datetime estimated_arrival
     }
     Payment {
-        string method "terminal, card, apple_pay, google_pay"
+        string method "card, apple_pay, google_pay"
         decimal amount
         string currency
         string status
@@ -297,13 +300,13 @@ erDiagram
 
 | Entity | Description |
 |---|---|
-| Sales channel | A way one location sells: the dining room, QR menu, website, or a specific delivery aggregator. |
-| Order | A guest order in one location. Stores only the guest contact data that the channel provides. See [Guest data](#guest-data). |
+| Sales channel | A way one location sells: the dining room, counter, self-service kiosks, or a specific delivery aggregator. |
+| Order | A guest order in one location. Stores only the guest contact data that the channel provides. See [Guest data](#guest-data). For statuses, see [Orders](orders.md). |
 | Order line | One menu item in an order with its quantity, price, comment, and kitchen status. |
 | Kitchen station | A part of the kitchen that prepares certain categories, for example the grill or the bar. |
 | Table | A table in the dining room. |
 | Courier pickup | Details of the aggregator courier who collects a delivery order. The aggregator reports them. |
-| Payment | A payment for an order: on a payment terminal, by card, by Apple Pay, or by Google Pay. |
+| Payment | A payment for an order on a payment terminal: by card, Apple Pay, or Google Pay. |
 | Refund | A full or partial refund of a payment. |
 
 Some relationships have their own attributes:
@@ -322,15 +325,15 @@ Some relationships have their own attributes:
 
   | Sales channel | Order types |
   |---|---|
-  | Dining room, QR menu | Dine-in |
-  | Website | Pickup |
+  | Dining room | Dine-in |
+  | Counter, self-service kiosk | Pickup |
   | Delivery aggregator | Delivery, pickup |
 
 - **No own delivery.** ServeFlow doesn't deliver orders. For aggregator
-  delivery orders, it tracks the courier pickup. Website orders are pickup
-  only.
+  delivery orders, it tracks the courier pickup.
 - **Payments.** ServeFlow records payments only for orders from the dining
-  room, QR menu, and website. For aggregator orders, the guest pays the
+  room, counter, and kiosks. Guests pay on payment terminals. For
+  aggregator orders, the guest pays the
   aggregator. The aggregator settles with the restaurant under their
   contract, for example by a monthly invoice minus the aggregator fee.
   These settlements are out of scope.
@@ -343,8 +346,8 @@ the contact data that it needs:
 | Sales channel | Guest data in the order |
 |---|---|
 | Delivery aggregator | First name, and a phone number if the aggregator provides one. ServeFlow doesn't store the delivery address: the aggregator delivers the order. |
-| Website | Name and phone number for pickup |
-| Dining room, QR menu | None. A dine-in order can have a table instead. |
+| Counter, self-service kiosk | None. The guest collects the order by its number. |
+| Dining room | None. A dine-in order can have a table instead. |
 
 ## Integrations
 
@@ -355,7 +358,7 @@ type has its own purpose:
 |---|---|
 | Delivery aggregator | Creates a sales channel for the location. Receives orders, sends order status updates, and publishes the menu and stop list. |
 | Warehouse system | Sends ingredient usage for sold menu items. Receives stock levels and adds menu items with missing ingredients to the stop list. |
-| Payment provider | Processes payments and refunds for orders from the dining room, QR menu, and website. |
+| Payment provider | Processes payments and refunds for orders from the dining room, counter, and kiosks. |
 
 An organization's IT team or integrator uses **API clients** to call the
 ServeFlow API and **webhook subscriptions** to receive events, such as
