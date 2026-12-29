@@ -29,8 +29,8 @@ comes with its own tools. As a result:
 
 - Staff accept orders on several tablets and retype them into the main
   order system.
-- The menu, prices, and stop list change in one place but stay outdated in
-  the others. Guests order dishes that are no longer available.
+- The menu, prices, and item availability change in one place but stay
+  outdated in the others. Guests order dishes that are no longer available.
 - The warehouse system doesn't know what the kitchen sold, so stock levels
   are always behind.
 - When the business opens a second location, it either buys a second copy
@@ -62,7 +62,7 @@ to the account type.
 | Waiter | Waiter app (phone or tablet) | Take orders at the table, send them to the kitchen, take payment on a payment terminal |
 | Cashier | Cashier app (tablet) | Take pickup orders at the counter, take payment on a payment terminal, hand over ready orders |
 | Cook | Kitchen display | See orders by kitchen station, mark dishes as ready |
-| Location manager | Management console (web) | Manage the stop list, staff, and local prices |
+| Location manager | Management console (web) | Manage unavailable items, staff, and local prices |
 | Regional manager, owner | Management console (web) | Manage the company menu, locations, and reports |
 | Customer IT team, integrator | Developer portal, API | Connect ServeFlow to the warehouse and other systems |
 | ServeFlow support and operations | Back office (internal) | Onboard customers, monitor integrations, resolve incidents |
@@ -76,7 +76,7 @@ reports.
 | For | Value |
 |---|---|
 | Owners | One system and one account for all locations and channels. Network-wide reports. |
-| Managers | One menu with local prices and a stop list that updates every channel. |
+| Managers | One menu with local prices. Unavailable items disappear from every channel. |
 | Staff | One order queue instead of several tablets. Fewer manual steps and fewer mistakes. |
 | Guests | Accurate menus, correct availability, and clear order status. |
 | Integrators | A documented public API, webhooks, and a sandbox. |
@@ -90,11 +90,12 @@ reports.
    order becomes ready when all its dishes are ready.
 3. **Shared menus.** The company defines menu items once and combines
    them into menus with prices. One menu can serve many sales channels and
-   locations. Each location has its own stop list.
+   locations. Each location has its own
+   unavailable items.
 4. **Multi-location access control.** One user account can work in one
    location, a region, or the whole company, depending on assigned roles.
-5. **Channel synchronization.** Menu, price, and stop-list changes reach
-   all sales channels automatically.
+5. **Channel synchronization.** Menu, price, and availability changes
+   reach all sales channels automatically.
 6. **Integration platform.** A public REST API, webhooks, and ready
    connectors for delivery aggregators, payment providers, and warehouse
    systems.
@@ -103,9 +104,9 @@ reports.
 
 | System | Direction | Purpose |
 |---|---|---|
-| Delivery aggregators | Both | Receive orders, send status updates, track the courier, publish the menu and stop list |
+| Delivery aggregators | Both | Receive orders, send status updates, track the courier, publish the menu and unavailable items |
 | Payment provider | Both | Take payments by card, Apple Pay, or Google Pay on payment terminals: at the table, at the counter, and in self-service kiosks. Process refunds |
-| Warehouse or ERP systems | Both | Send sales for ingredient write-off, receive stock levels to update the stop list |
+| Warehouse or ERP systems | Both | Send sales for ingredient write-off, receive stock levels to update unavailable items |
 
 ## Out of scope
 

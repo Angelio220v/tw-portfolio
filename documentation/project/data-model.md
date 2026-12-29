@@ -137,9 +137,9 @@ ingredients: "Extra cheese" adds 30 g of cheese. ServeFlow uses these
 quantities to report ingredient usage to the warehouse system. Each menu
 item has one recipe for all locations.
 
-The **stop list** of a location contains the menu items that are
-temporarily unavailable, for example when an ingredient runs out. A menu
-item on the stop list disappears from all sales channels of that location.
+Each location has its own list of **unavailable items**: menu items that
+guests temporarily can't order, for example because an ingredient ran out.
+An unavailable item disappears from all sales channels of that location.
 
 ```mermaid
 erDiagram
@@ -152,7 +152,7 @@ erDiagram
     ModifierGroup ||--|{ Modifier : contains
     MenuItem }o--o{ Ingredient : "uses (quantity)"
     Modifier }o--o{ Ingredient : "adds (quantity)"
-    Location }o--o{ MenuItem : "stop list"
+    Location }o--o{ MenuItem : "unavailable items"
 
     MenuItem {
         string name
@@ -199,7 +199,7 @@ Some relationships have their own attributes:
 | Menu sets price of modifier | Price | Extra cheese costs 1.00 in the delivery menu |
 | Menu item uses ingredient | Quantity | Burger uses 150 g of beef |
 | Modifier adds ingredient | Quantity | Extra cheese adds 30 g of cheese |
-| Location stop list | Start time | Burger is unavailable in Riga Center since 14:20 |
+| Menu item is unavailable in location | Start time | Burger is unavailable in Riga Center since 14:20 |
 
 ### Menu rules
 
@@ -356,8 +356,8 @@ type has its own purpose:
 
 | Connection type | What ServeFlow does |
 |---|---|
-| Delivery aggregator | Creates a sales channel for the location. Receives orders, sends order status updates, and publishes the menu and stop list. |
-| Warehouse system | Sends ingredient usage for sold menu items. Receives stock levels and adds menu items with missing ingredients to the stop list. |
+| Delivery aggregator | Creates a sales channel for the location. Receives orders, sends order status updates, and publishes the menu and unavailable items. |
+| Warehouse system | Sends ingredient usage for sold menu items. Receives stock levels and marks menu items with missing ingredients as unavailable. |
 | Payment provider | Processes payments and refunds for orders from the dining room, counter, and kiosks. |
 
 An organization's IT team or integrator uses **API clients** to call the
