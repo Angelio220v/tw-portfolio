@@ -35,7 +35,9 @@ jobs:
           cache-dependency-path: documentation/package-lock.json
 
       - name: Install dependencies
-        run: npm ci
+        # Install scripts only download Vale, and the build does not use it.
+        # The download often fails in CI because of the GitHub API rate limit.
+        run: npm ci --ignore-scripts
 
       - name: Build the site
         run: npm run build
