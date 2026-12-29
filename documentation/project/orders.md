@@ -128,13 +128,13 @@ stateDiagram-v2
 | `cooking` | The line is on the kitchen display of its station. | No |
 | `ready` | The cook has marked the dish as ready. For pickup and delivery, this is the last status of the line unless the aggregator cancels the order. | No |
 | `served` | The waiter has served the dish at the table. Dine-in only. | Yes |
-| `canceled` | The guest canceled the line before it went to the kitchen, or the aggregator canceled the whole order. | Yes |
+| `canceled` | The guest canceled the line before it went to the kitchen, the aggregator canceled the whole order, or the location declined it. | Yes |
 
 ```mermaid
 stateDiagram-v2
     [*] --> pending
     pending --> cooking : sent to the kitchen
-    pending --> canceled : guest or aggregator cancels
+    pending --> canceled : guest or aggregator cancels, or location declines
     cooking --> ready : cook marks as ready
     cooking --> canceled : aggregator cancels the order
     ready --> served : waiter serves (dine-in)
@@ -258,7 +258,7 @@ helps the location avoid accepting orders that it can't prepare.
 
 | Who | What | When | Result |
 |---|---|---|---|
-| Location staff | Decline a pickup or delivery order from a delivery aggregator | While the order is `new` | Order → `rejected` |
+| Location staff | Decline a pickup or delivery order from a delivery aggregator | While the order is `new` | Order → `rejected`, all its lines → `canceled` |
 | Delivery aggregator | Cancels its pickup or delivery order for any reason: the guest canceled it in the app, the location didn't accept it in time, or no courier was found | The aggregator's rules decide | Order and all its lines → `canceled` |
 | Guest, through the waiter | Cancels one dish in a dine-in order | While the line is `pending` | Line → `canceled` |
 | Waiter | Cancels a dine-in order | While no line has gone to the kitchen | Order → `canceled` |
