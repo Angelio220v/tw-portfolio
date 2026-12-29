@@ -2,7 +2,14 @@
 
 from fastapi import Depends, FastAPI
 
-from . import locations, menu_items, menus, orders, unavailable_items
+from . import (
+    connections,
+    locations,
+    menu_items,
+    menus,
+    orders,
+    unavailable_items,
+)
 from .auth import require_token
 from .errors import UNAUTHORIZED, add_error_handlers
 
@@ -36,6 +43,13 @@ app = FastAPI(
             "updates this list when your warehouse system reports stock levels.",
         },
         {
+            "name": "Connections",
+            "description": "Connections between your locations and delivery "
+            "aggregators. ServeFlow has built-in integrations: to turn one on, "
+            "create a connection with your credentials. You connect warehouse "
+            "systems and payment providers in the management console.",
+        },
+        {
             "name": "Orders",
             "description": "Orders from all sales channels. Orders come from the "
             "sales channels, so the API doesn't create them. You can accept or "
@@ -45,7 +59,14 @@ app = FastAPI(
 )
 add_error_handlers(app)
 
-for resource in (locations, menus, menu_items, unavailable_items, orders):
+for resource in (
+    locations,
+    menus,
+    menu_items,
+    unavailable_items,
+    connections,
+    orders,
+):
     app.include_router(
         resource.router,
         prefix="/v1",

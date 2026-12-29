@@ -57,7 +57,8 @@ class MenuSummary(BaseModel):
 
 class Menu(MenuSummary):
     sales_channels: list[SalesChannel] = Field(
-        description="Sales channels that use the menu. You assign menus to sales "
+        description="Sales channels that use the menu. You choose the menu of a "
+        "delivery aggregator in its connection, and the menus of other sales "
         "channels in the management console."
     )
     items: list[PricedMenuItem] = Field(
