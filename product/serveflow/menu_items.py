@@ -3,10 +3,11 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Path, Query
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, Field
 
 from .errors import INVALID_REQUEST, ApiError, error_response, invalid_request
 from .pagination import Limit, Offset
+from .schemas import Changes
 
 router = APIRouter(prefix="/menu-items", tags=["Menu items"])
 
@@ -65,15 +66,7 @@ class MenuItem(BaseModel):
     preparation_time: PreparationTime
 
 
-def hide_defaults(schema: dict) -> None:
-    """Remove `default: null`: the API doesn't accept null in these fields."""
-    for field in schema["properties"].values():
-        field.pop("default", None)
-
-
-class MenuItemChanges(BaseModel):
-    model_config = ConfigDict(json_schema_extra=hide_defaults)
-
+class MenuItemChanges(Changes):
     name: Name = None
     description: Description = None
     category: Category = None
