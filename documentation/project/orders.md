@@ -126,7 +126,7 @@ stateDiagram-v2
 |---|---|---|
 | `pending` | The line waits before the kitchen. A waiter holds it for a later course, or the order is scheduled for later. | No |
 | `cooking` | The line is on the kitchen display of its station. | No |
-| `ready` | The cook has marked the dish as ready. | Pickup and delivery: yes. When all lines are ready, the order becomes ready too. Dine-in: no |
+| `ready` | The cook has marked the dish as ready. For pickup and delivery, this is the last status of the line unless the aggregator cancels the order. | No |
 | `served` | The waiter has served the dish at the table. Dine-in only. | Yes |
 | `canceled` | The guest canceled the line before it went to the kitchen, or the aggregator canceled the whole order. | Yes |
 
@@ -134,7 +134,7 @@ stateDiagram-v2
 stateDiagram-v2
     [*] --> pending
     pending --> cooking : sent to the kitchen
-    pending --> canceled : guest cancels
+    pending --> canceled : guest or aggregator cancels
     cooking --> ready : cook marks as ready
     cooking --> canceled : aggregator cancels the order
     ready --> served : waiter serves (dine-in)
@@ -157,6 +157,20 @@ its status, and ServeFlow shows it to the staff.
 | `arriving` | The courier is on the way to the location. | None |
 | `arrived` | The courier is at the location. | None |
 | `picked_up` | The courier has collected the order. | The order becomes `completed` |
+
+## Payment and refund statuses
+
+Payments and refunds share the same status model. ServeFlow records them only
+for orders from the dining room, counter, and kiosks.
+
+| Status | Meaning | Final |
+|---|---|---|
+| `pending` | The payment provider is processing the operation. | No |
+| `succeeded` | The money has been transferred. | Yes |
+| `failed` | The operation didn't go through. To try again, the staff or the guest start a new one. | Yes |
+
+Only a location manager can make a refund. A refund doesn't change the
+order status.
 
 ## Transitions by business process
 
@@ -256,6 +270,9 @@ Rules:
 - ServeFlow doesn't apply the aggregator's cancellation rules. It accepts
   any cancellation from the aggregator, removes the lines from the
   kitchen displays, and notifies the staff.
+- If the aggregator cancels an order, all its lines become `canceled`,
+  even the ready ones. What the staff do with the prepared dishes is out
+  of scope.
 - An order from the counter or a kiosk goes to the kitchen right after
   payment, so it can't be canceled.
 - Orders from delivery aggregators are canceled as a whole. A guest can't cancel one
