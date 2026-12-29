@@ -55,6 +55,14 @@ const config = {
         },
       }),
     ],
+    // API reference. product/export_openapi.py generates the specification.
+    [
+      'redocusaurus',
+      {
+        specs: [{id: 'api', spec: 'openapi.json', route: '/api'}],
+        theme: {primaryColor: '#2e8555', primaryColorDark: '#25c2a0'},
+      },
+    ],
   ],
 
   plugins: [
@@ -100,6 +108,7 @@ const config = {
             position: 'left',
             label: 'Docs',
           },
+          {to: '/api', label: 'API reference', position: 'left'},
           {
             type: 'docSidebar',
             sidebarId: 'docs',
@@ -128,6 +137,7 @@ const config = {
             title: 'Documentation',
             items: [
               {label: 'Docs', to: '/docs/intro'},
+              {label: 'API reference', to: '/api'},
               {label: 'Internal', to: '/internal/intro'},
               {label: 'Project', to: '/project/intro'},
             ],

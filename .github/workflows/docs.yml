@@ -27,6 +27,17 @@ jobs:
       - name: Check out the repository
         uses: actions/checkout@v7
 
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: Generate the OpenAPI specification
+        working-directory: product
+        run: |
+          pip install -r requirements.txt
+          python export_openapi.py
+
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
