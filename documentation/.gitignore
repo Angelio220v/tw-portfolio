@@ -5,6 +5,7 @@
 /build
 
 # Generated files
+/openapi.json
 .docusaurus
 .cache-loader
 

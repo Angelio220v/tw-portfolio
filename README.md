@@ -20,9 +20,10 @@ documentation portal for external and internal audiences.
 
 ## Documentation site
 
-The site has three sections:
+The site has four sections:
 
 - **Docs**: guides for restaurant teams and integrators.
+- **API reference**: generated from the API code in `product/`.
 - **Internal**: documentation for support, operations, and developers.
 - **Project**: product vision, business processes, and architecture
   decisions.
@@ -38,9 +39,11 @@ The site has three sections:
 
 ## Run locally
 
-Requirements: Node.js 22 or later.
+Requirements: Node.js 22 or later and Python 3.10 or later.
 
 ```bash
+pip install -r product/requirements.txt
+python product/export_openapi.py
 cd documentation
 npm install
 npm start
