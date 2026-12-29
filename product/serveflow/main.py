@@ -2,7 +2,7 @@
 
 from fastapi import Depends, FastAPI
 
-from . import locations
+from . import locations, menu_items, menus, unavailable_items
 from .auth import require_token
 from .errors import UNAUTHORIZED, add_error_handlers
 
@@ -18,16 +18,34 @@ app = FastAPI(
             "organization. You manage locations in the management console. "
             "The API only reads them.",
         },
+        {
+            "name": "Menus",
+            "description": "A menu defines what sales channels sell and for how "
+            "much. One menu can serve many sales channels and locations. You "
+            "create menus in the management console.",
+        },
+        {
+            "name": "Menu items",
+            "description": "Dishes, drinks, and combos of your organization. A "
+            "menu item has no price: each menu sets its own.",
+        },
+        {
+            "name": "Unavailable items",
+            "description": "Menu items that guests temporarily can't order in a "
+            "location, for example because an ingredient ran out. ServeFlow also "
+            "updates this list when your warehouse system reports stock levels.",
+        },
     ],
 )
 add_error_handlers(app)
 
-app.include_router(
-    locations.router,
-    prefix="/v1",
-    dependencies=[Depends(require_token)],
-    responses={401: UNAUTHORIZED},
-)
+for resource in (locations, menus, menu_items, unavailable_items):
+    app.include_router(
+        resource.router,
+        prefix="/v1",
+        dependencies=[Depends(require_token)],
+        responses={401: UNAUTHORIZED},
+    )
 
 
 def build_openapi() -> dict:

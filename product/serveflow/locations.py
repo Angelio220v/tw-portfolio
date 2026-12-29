@@ -2,12 +2,15 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Path, Query
+from fastapi import APIRouter, Path
 from pydantic import BaseModel, Field
 
 from .errors import INVALID_REQUEST, ApiError, error_response
+from .pagination import Limit, Offset
 
 router = APIRouter(prefix="/locations", tags=["Locations"])
+
+LocationId = Annotated[str, Path(description="Location ID.", examples=["loc_001"])]
 
 
 class Location(BaseModel):
@@ -70,6 +73,21 @@ LOCATIONS = [
     ),
 ]
 
+LOCATION_NOT_FOUND = error_response(
+    "The location doesn't exist in your organization.",
+    "location_not_found",
+    "Location loc_999 doesn't exist.",
+)
+
+
+def find_location(location_id: str) -> Location:
+    for location in LOCATIONS:
+        if location.id == location_id:
+            return location
+    raise ApiError(
+        404, "location_not_found", f"Location {location_id} doesn't exist."
+    )
+
 
 @router.get(
     "",
@@ -78,14 +96,7 @@ LOCATIONS = [
     response_description="A page of locations.",
     responses={422: INVALID_REQUEST},
 )
-def list_locations(
-    limit: Annotated[
-        int, Query(ge=1, le=100, description="Maximum number of locations to return.")
-    ] = 20,
-    offset: Annotated[
-        int, Query(ge=0, description="Number of locations to skip.")
-    ] = 0,
-) -> LocationList:
+def list_locations(limit: Limit = 20, offset: Offset = 0) -> LocationList:
     """Returns the locations of your organization.
 
     Use a location ID from this list in other requests, for example to get
@@ -101,23 +112,8 @@ def list_locations(
     operation_id="getLocation",
     summary="Get a location",
     response_description="The location.",
-    responses={
-        404: error_response(
-            "The location doesn't exist in your organization.",
-            "location_not_found",
-            "Location loc_999 doesn't exist.",
-        ),
-    },
+    responses={404: LOCATION_NOT_FOUND},
 )
-def get_location(
-    location_id: Annotated[
-        str, Path(description="Location ID.", examples=["loc_001"])
-    ],
-) -> Location:
+def get_location(location_id: LocationId) -> Location:
     """Returns one location by its ID."""
-    for location in LOCATIONS:
-        if location.id == location_id:
-            return location
-    raise ApiError(
-        404, "location_not_found", f"Location {location_id} doesn't exist."
-    )
+    return find_location(location_id)

@@ -38,11 +38,15 @@ UNAUTHORIZED = error_response(
     "unauthorized",
     "Send an access token in the Authorization header.",
 )
-INVALID_REQUEST = error_response(
-    "A request parameter is invalid.",
-    "invalid_request",
-    "limit: Input should be less than or equal to 100",
-)
+
+
+def invalid_request(message: str) -> dict:
+    return error_response(
+        "A parameter or a field is invalid.", "invalid_request", message
+    )
+
+
+INVALID_REQUEST = invalid_request("limit: Input should be less than or equal to 100")
 
 
 def add_error_handlers(app: FastAPI) -> None:
@@ -55,7 +59,7 @@ def add_error_handlers(app: FastAPI) -> None:
         request: Request, exc: RequestValidationError
     ) -> JSONResponse:
         first = exc.errors()[0]
-        error = Error(
-            code="invalid_request", message=f"{first['loc'][-1]}: {first['msg']}"
-        )
+        # loc is, for example, ("query", "limit") or ("body", "name").
+        field = ".".join(str(part) for part in first["loc"][1:]) or "body"
+        error = Error(code="invalid_request", message=f"{field}: {first['msg']}")
         return JSONResponse(error.model_dump(), status_code=422)
