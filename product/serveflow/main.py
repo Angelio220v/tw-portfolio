@@ -9,6 +9,7 @@ from . import (
     menus,
     orders,
     unavailable_items,
+    webhooks,
 )
 from .auth import require_token
 from .errors import UNAUTHORIZED, add_error_handlers
@@ -55,7 +56,14 @@ app = FastAPI(
             "sales channels, so the API doesn't create them. You can accept or "
             "reject new orders from delivery aggregators.",
         },
+        {
+            "name": "Webhooks",
+            "description": "ServeFlow sends events to your server when an order, "
+            "an order line, a payment, or a refund appears or changes its status. "
+            "You don't need to request the list of orders again and again.",
+        },
     ],
+    webhooks=webhooks.events,
 )
 add_error_handlers(app)
 
@@ -66,6 +74,7 @@ for resource in (
     unavailable_items,
     connections,
     orders,
+    webhooks,
 ):
     app.include_router(
         resource.router,
@@ -82,7 +91,7 @@ def build_openapi() -> dict:
     """
     if app.openapi_schema is None:
         schema = FastAPI.openapi(app)
-        for path in schema["paths"].values():
+        for path in [*schema["paths"].values(), *schema["webhooks"].values()]:
             for operation in path.values():
                 if "HTTPValidationError" in str(operation["responses"].get("422")):
                     del operation["responses"]["422"]
