@@ -7,24 +7,16 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from . import sample_ids as ids
+from .availability import UNAVAILABLE_ITEMS, UnavailableItem
 from .errors import INVALID_QUERY, ApiError, error_response
 from .locations import LOCATION_NOT_FOUND, LocationId, find_location
 from .menu_items import MenuItemId, find_menu_item
 from .menus import is_sold_in_location
 from .pagination import Page, Pagination, get_page
-from .schemas import id_field
 
 router = APIRouter(
     prefix="/locations/{location_id}/unavailable-items", tags=["Unavailable items"]
 )
-
-
-class UnavailableItem(BaseModel):
-    menu_item_id: UUID = id_field("Menu item ID.", ids.BURGER)
-    unavailable_since: datetime = Field(
-        description="Time when the menu item became unavailable, in UTC.",
-        examples=["2026-12-29T12:20:00Z"],
-    )
 
 
 class UnavailableItemPagination(Pagination):
@@ -39,15 +31,6 @@ class UnavailableItemList(BaseModel):
     )
     pagination: UnavailableItemPagination
 
-
-UNAVAILABLE_ITEMS = {
-    ids.RIGA_CENTER: [
-        UnavailableItem(
-            menu_item_id=ids.BURGER,
-            unavailable_since=datetime(2026, 12, 29, 12, 20, tzinfo=timezone.utc),
-        )
-    ]
-}
 
 LOCATION_OR_ITEM_NOT_FOUND = error_response(
     "The location (`location_not_found`) or the menu item "

@@ -185,7 +185,7 @@ erDiagram
 
 | Entity | Description |
 |---|---|
-| Menu item | A dish, drink, or combo. Has no price: prices come from menus. Has a preparation time that ServeFlow uses for scheduled orders. A menu item can't be deleted, only deactivated, because orders refer to it. |
+| Menu item | A dish, drink, or combo. Has no price: prices come from menus. Has a preparation time that ServeFlow uses for scheduled orders. A menu item can't be deleted, only deactivated, because orders refer to it. An inactive menu item can be activated again. |
 | Category | A section of the menu, for example "Soups". |
 | Menu | What a sales channel sells and for how much. |
 | Modifier group | A set of options for a menu item with a selection rule. |

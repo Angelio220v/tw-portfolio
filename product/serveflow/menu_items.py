@@ -108,7 +108,7 @@ class MenuItemChanges(Changes):
 
 
 class MenuItemPagination(Pagination):
-    total_items: int = Field(description="Total number of menu items.", examples=[3])
+    total_items: int = Field(description="Total number of menu items.", examples=[4])
 
 
 class MenuItemList(BaseModel):
@@ -151,6 +151,17 @@ MENU_ITEMS = [
         preparation_time=5,
         image_url=None,
         status="active",
+    ),
+    # The restaurant menu includes this menu item, but guests can't order it.
+    MenuItem(
+        id=ids.PUMPKIN_SOUP,
+        name="Pumpkin soup",
+        description="Cream soup with roasted pumpkin seeds.",
+        category="Soups",
+        allergens=["milk"],
+        preparation_time=10,
+        image_url=None,
+        status="inactive",
     ),
 ]
 
@@ -202,11 +213,23 @@ def list_menu_items(
             examples=["Burgers"],
         ),
     ] = None,
+    status: Annotated[
+        MenuItemStatus | SkipJsonSchema[None],
+        Query(description="Return only the menu items with this status."),
+    ] = None,
     page: Page = 1,
 ) -> MenuItemList:
-    """Returns the menu items of your organization, including those that
-    aren't in any menu."""
-    found = [item for item in MENU_ITEMS if category in (None, item.category)]
+    """Returns all menu items of your organization, including `inactive` ones
+    and those that aren't in any menu.
+
+    To find the menu items that you can activate again, set `status` to
+    `inactive`.
+    """
+    found = [
+        item
+        for item in MENU_ITEMS
+        if category in (None, item.category) and status in (None, item.status)
+    ]
     return MenuItemList(**get_page(found, page))
 
 
@@ -253,9 +276,12 @@ def update_menu_item(menu_item_id: MenuItemId, body: MenuItemChanges) -> MenuIte
     applies to all menus that include the menu item.
 
     To stop selling a menu item for good, deactivate it: send `status` with the
-    value `inactive`. Guests can no longer order it in any location. It stays in
-    your menus with its prices, and existing orders don't change. You can activate
-    it again at any time.
+    value `inactive`. Guests can no longer order it in any location, and **Get a
+    menu** no longer returns it. Existing orders don't change.
+
+    You can activate the menu item again at any time: send `active`. It returns
+    to the same menus with the same prices. To find its ID, list the menu items
+    with the `inactive` status.
 
     To stop selling a menu item for a short time in one location, mark it as
     unavailable instead.

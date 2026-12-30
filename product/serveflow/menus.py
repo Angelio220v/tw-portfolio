@@ -3,11 +3,14 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Path
+from fastapi import APIRouter, Path, Query
 from pydantic import BaseModel, Field
+from pydantic.json_schema import SkipJsonSchema
 
 from . import sample_ids as ids
+from .availability import is_unavailable
 from .errors import INVALID_QUERY, ApiError, error_response, invalid_request
+from .locations import find_location
 from .menu_items import MenuItemId, find_menu_item
 from .pagination import Page, Pagination, get_page
 from .sales_channels import SALES_CHANNELS, SalesChannel
@@ -61,7 +64,7 @@ class Menu(MenuSummary):
         "channels in the management console."
     )
     items: list[PricedMenuItem] = Field(
-        description="Menu items in the menu with their prices."
+        description="Active menu items with their prices."
     )
 
 
@@ -96,6 +99,7 @@ MENUS = [
         items=[
             PricedMenuItem(menu_item_id=ids.BURGER, price="8.50"),
             PricedMenuItem(menu_item_id=ids.LEMONADE, price="3.00"),
+            PricedMenuItem(menu_item_id=ids.PUMPKIN_SOUP, price="6.00"),
         ],
     ),
     Menu(
@@ -107,8 +111,9 @@ MENUS = [
     ),
 ]
 
-MENU_NOT_FOUND = error_response(
-    "The menu doesn't exist in your organization.",
+MENU_OR_LOCATION_NOT_FOUND = error_response(
+    "The menu (`menu_not_found`) or the location (`location_not_found`) "
+    "doesn't exist in your organization.",
     "menu_not_found",
     f"Menu {ids.UNKNOWN} doesn't exist.",
 )
@@ -159,12 +164,42 @@ def list_menus(page: Page = 1) -> MenuList:
     operation_id="getMenu",
     summary="Get a menu",
     response_description="The menu.",
-    responses={404: MENU_NOT_FOUND},
+    responses={
+        404: MENU_OR_LOCATION_NOT_FOUND,
+        422: invalid_request("location_id: Input should be a valid UUID"),
+    },
 )
-def get_menu(menu_id: MenuId) -> Menu:
+def get_menu(
+    menu_id: MenuId,
+    location_id: Annotated[
+        UUID | SkipJsonSchema[None],
+        Query(
+            description="Leave out the menu items that are unavailable in this "
+            "location.",
+            examples=[str(ids.OLD_TOWN)],
+        ),
+    ] = None,
+) -> Menu:
     """Returns a menu with its menu items, prices, and the sales channels that
-    use it."""
-    return find_menu(menu_id)
+    use it.
+
+    The response includes only `active` menu items. Several locations can use one
+    menu, and each location has its own unavailable items. To get only the menu
+    items that guests can order in a location at the moment, send its
+    `location_id`.
+
+    To see all menu items, including `inactive` ones, list the menu items.
+    """
+    menu = find_menu(menu_id)
+    if location_id is not None:
+        find_location(location_id)
+    items = [
+        item
+        for item in menu.items
+        if find_menu_item(item.menu_item_id).status == "active"
+        and not (location_id and is_unavailable(item.menu_item_id, location_id))
+    ]
+    return menu.model_copy(update={"items": items})
 
 
 @router.put(
