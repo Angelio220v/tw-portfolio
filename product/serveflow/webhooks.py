@@ -2,14 +2,16 @@
 
 from datetime import datetime
 from typing import Annotated, Literal
+from uuid import UUID
 
 from fastapi import APIRouter, Header, Path, Response
 from pydantic import BaseModel, Field
 
-from .errors import INVALID_REQUEST, ApiError, error_response, invalid_request
+from . import sample_ids as ids
+from .errors import INVALID_QUERY, ApiError, error_response, invalid_request
 from .orders import OrderLineStatus, OrderStatus, OrderType
-from .pagination import Limit, Offset
-from .schemas import Changes
+from .pagination import Page, Pagination, get_page
+from .schemas import Changes, id_field
 
 # Events
 
@@ -17,12 +19,12 @@ PaymentStatus = Literal["pending", "succeeded", "failed"]
 
 
 class OrderData(BaseModel):
-    id: str = Field(description="Order ID.", examples=["ord_001"])
+    id: UUID = id_field("Order ID.", ids.DELIVERY_ORDER)
     number: str = Field(
         description="Order number that guests and staff see.", examples=["A-101"]
     )
-    location_id: str = Field(
-        description="Location that received the order.", examples=["loc_001"]
+    location_id: UUID = id_field(
+        "Location that received the order.", ids.RIGA_CENTER
     )
     type: OrderType = Field(
         description="How the guest gets the order.", examples=["delivery"]
@@ -31,9 +33,9 @@ class OrderData(BaseModel):
 
 
 class OrderLineData(BaseModel):
-    id: str = Field(description="Order line ID.", examples=["line_001"])
-    order_id: str = Field(description="Order ID.", examples=["ord_001"])
-    menu_item_id: str = Field(description="Menu item ID.", examples=["item_001"])
+    id: UUID = id_field("Order line ID.", ids.DELIVERY_BURGER)
+    order_id: UUID = id_field("Order ID.", ids.DELIVERY_ORDER)
+    menu_item_id: UUID = id_field("Menu item ID.", ids.BURGER)
     quantity: int = Field(description="Number of menu items.", examples=[2])
     status: OrderLineStatus = Field(
         description="Order line status.", examples=["cooking"]
@@ -41,8 +43,8 @@ class OrderLineData(BaseModel):
 
 
 class PaymentData(BaseModel):
-    id: str = Field(description="Payment ID.", examples=["pay_001"])
-    order_id: str = Field(description="Order ID.", examples=["ord_003"])
+    id: UUID = id_field("Payment ID.", ids.PAYMENT)
+    order_id: UUID = id_field("Order ID.", ids.COUNTER_ORDER)
     method: Literal["card", "apple_pay", "google_pay"] = Field(
         description="Payment method.", examples=["card"]
     )
@@ -56,11 +58,11 @@ class PaymentData(BaseModel):
 
 
 class RefundData(BaseModel):
-    id: str = Field(description="Refund ID.", examples=["ref_001"])
-    payment_id: str = Field(
-        description="Payment that the refund belongs to.", examples=["pay_001"]
+    id: UUID = id_field("Refund ID.", ids.REFUND)
+    payment_id: UUID = id_field(
+        "Payment that the refund belongs to.", ids.PAYMENT
     )
-    order_id: str = Field(description="Order ID.", examples=["ord_003"])
+    order_id: UUID = id_field("Order ID.", ids.COUNTER_ORDER)
     amount: str = Field(description="Refund amount.", examples=["3.00"])
     currency: str = Field(
         description="Three-letter currency code (ISO 4217).", examples=["EUR"]
@@ -80,10 +82,9 @@ EventType = Annotated[
 class Event(BaseModel):
     """The part that is the same in all events."""
 
-    id: str = Field(
-        description="Event ID. It stays the same when ServeFlow sends the event "
-        "again.",
-        examples=["evt_001"],
+    id: UUID = id_field(
+        "Event ID. It stays the same when ServeFlow sends the event again.",
+        ids.EVENT,
     )
     occurred_at: datetime = Field(
         description="Time when the event happened, in UTC.",
@@ -131,6 +132,12 @@ events = APIRouter(tags=["Webhooks"])
     summary="Receive an event",
     response_description="Your server received the event. ServeFlow ignores the "
     "response body.",
+    responses={
+        "default": {
+            "description": "Your server didn't process the event. ServeFlow sends it "
+            "again later."
+        }
+    },
 )
 def receive_event(
     body: AnyEvent,
@@ -166,7 +173,7 @@ def receive_event(
 router = APIRouter(prefix="/webhook-subscriptions", tags=["Webhooks"])
 
 SubscriptionId = Annotated[
-    str, Path(description="Subscription ID.", examples=["sub_001"])
+    UUID, Path(description="Subscription ID.", examples=[str(ids.SUBSCRIPTION)])
 ]
 Url = Annotated[
     str,
@@ -184,18 +191,28 @@ Entities = Annotated[
         examples=[["order", "payment"]],
     ),
 ]
+Events = Annotated[
+    list[Literal["created", "status_changed"]],
+    Field(
+        min_length=1,
+        description="Events that you want to receive for each of these entities.",
+        examples=[["status_changed"]],
+    ),
+]
 SubscriptionStatus = Literal["active", "disabled"]
 
 
 class NewSubscription(BaseModel):
     url: Url
     entities: Entities
+    events: Events
 
 
 class Subscription(BaseModel):
-    id: str = Field(description="Subscription ID.", examples=["sub_001"])
+    id: UUID = id_field("Subscription ID.", ids.SUBSCRIPTION)
     url: Url
     entities: Entities
+    events: Events
     status: SubscriptionStatus = Field(
         description="ServeFlow sends events only to `active` subscriptions.",
         examples=["active"],
@@ -213,6 +230,7 @@ class CreatedSubscription(Subscription):
 class SubscriptionChanges(Changes):
     url: Url = None
     entities: Entities = None
+    events: Events = None
     status: SubscriptionStatus = Field(
         default=None,
         description="Send `disabled` to stop events or `active` to resume them.",
@@ -220,18 +238,23 @@ class SubscriptionChanges(Changes):
     )
 
 
+class SubscriptionPagination(Pagination):
+    total_items: int = Field(
+        description="Total number of subscriptions.", examples=[1]
+    )
+
+
 class SubscriptionList(BaseModel):
     items: list[Subscription] = Field(description="Subscriptions on this page.")
-    total: int = Field(
-        description="Number of subscriptions on all pages.", examples=[1]
-    )
+    pagination: SubscriptionPagination
 
 
 SUBSCRIPTIONS = [
     Subscription(
-        id="sub_001",
+        id=ids.SUBSCRIPTION,
         url="https://example.com/serveflow-events",
         entities=["order", "payment"],
+        events=["status_changed"],
         status="active",
     )
 ]
@@ -239,14 +262,14 @@ SUBSCRIPTIONS = [
 SUBSCRIPTION_NOT_FOUND = error_response(
     "The subscription doesn't exist in your organization.",
     "subscription_not_found",
-    "Subscription sub_999 doesn't exist.",
+    f"Subscription {ids.UNKNOWN} doesn't exist.",
 )
 INVALID_SUBSCRIPTION = invalid_request(
     "entities: List should have at least 1 item after validation, not 0"
 )
 
 
-def find_subscription(subscription_id: str) -> Subscription:
+def find_subscription(subscription_id: UUID) -> Subscription:
     for subscription in SUBSCRIPTIONS:
         if subscription.id == subscription_id:
             return subscription
@@ -261,14 +284,12 @@ def find_subscription(subscription_id: str) -> Subscription:
     "",
     operation_id="listSubscriptions",
     summary="List subscriptions",
-    response_description="A page of subscriptions.",
-    responses={422: INVALID_REQUEST},
+    response_description="List of subscriptions.",
+    responses={422: INVALID_QUERY},
 )
-def list_subscriptions(limit: Limit = 20, offset: Offset = 0) -> SubscriptionList:
+def list_subscriptions(page: Page = 1) -> SubscriptionList:
     """Returns the webhook subscriptions of your organization."""
-    return SubscriptionList(
-        items=SUBSCRIPTIONS[offset : offset + limit], total=len(SUBSCRIPTIONS)
-    )
+    return SubscriptionList(**get_page(SUBSCRIPTIONS, page))
 
 
 @router.post(
@@ -283,10 +304,13 @@ def create_subscription(body: NewSubscription) -> CreatedSubscription:
     """Creates a subscription. ServeFlow starts to send events from all your
     locations right away.
 
+    ServeFlow sends every event from `events` for every entity from `entities`. To
+    receive different events for different entities, create several subscriptions.
+
     Save the `secret` from the response: you need it to check event signatures.
     """
     return CreatedSubscription(
-        id="sub_002",
+        id=ids.NEW_SUBSCRIPTION,
         status="active",
         secret="your-webhook-secret",
         **body.model_dump(),

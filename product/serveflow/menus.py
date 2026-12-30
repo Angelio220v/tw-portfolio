@@ -1,29 +1,28 @@
 """Menus: what sales channels sell and for how much."""
 
-from typing import Annotated, Literal
+from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Path
 from pydantic import BaseModel, Field
 
-from .errors import INVALID_REQUEST, ApiError, error_response, invalid_request
+from . import sample_ids as ids
+from .errors import INVALID_QUERY, ApiError, error_response, invalid_request
 from .menu_items import MenuItemId, find_menu_item
-from .pagination import Limit, Offset
+from .pagination import Page, Pagination, get_page
+from .sales_channels import SALES_CHANNELS, SalesChannel
+from .schemas import id_field
 
 router = APIRouter(prefix="/menus", tags=["Menus"])
 
-MenuId = Annotated[str, Path(description="Menu ID.", examples=["menu_002"])]
+MenuId = Annotated[
+    UUID, Path(description="Menu ID.", examples=[str(ids.DELIVERY_MENU)])
+]
 
 
-class SalesChannel(BaseModel):
-    location_id: str = Field(
-        description="Location that the sales channel belongs to.",
-        examples=["loc_001"],
-    )
-    type: Literal["dining_room", "counter", "kiosk", "aggregator"] = Field(
-        description="Type of the sales channel.", examples=["aggregator"]
-    )
-    name: str = Field(
-        description="Name of the sales channel.", examples=["Bolt Food"]
+class MenuSalesChannel(SalesChannel):
+    location_id: UUID = id_field(
+        "Location that the sales channel belongs to.", ids.RIGA_CENTER
     )
 
 
@@ -42,12 +41,12 @@ class Price(BaseModel):
 
 
 class PricedMenuItem(BaseModel):
-    menu_item_id: str = Field(description="Menu item ID.", examples=["item_001"])
+    menu_item_id: UUID = id_field("Menu item ID.", ids.BURGER)
     price: PriceValue
 
 
 class MenuSummary(BaseModel):
-    id: str = Field(description="Menu ID.", examples=["menu_002"])
+    id: UUID = id_field("Menu ID.", ids.DELIVERY_MENU)
     name: str = Field(description="Menu name.", examples=["Delivery menu"])
     currency: str = Field(
         description="Three-letter currency code (ISO 4217) of all prices in the menu.",
@@ -56,7 +55,7 @@ class MenuSummary(BaseModel):
 
 
 class Menu(MenuSummary):
-    sales_channels: list[SalesChannel] = Field(
+    sales_channels: list[MenuSalesChannel] = Field(
         description="Sales channels that use the menu. You choose the menu of a "
         "delivery aggregator in its connection, and the menus of other sales "
         "channels in the management console."
@@ -66,73 +65,93 @@ class Menu(MenuSummary):
     )
 
 
+class MenuPagination(Pagination):
+    total_items: int = Field(description="Total number of menus.", examples=[2])
+
+
 class MenuList(BaseModel):
     items: list[MenuSummary] = Field(description="Menus on this page.")
-    total: int = Field(description="Number of menus on all pages.", examples=[2])
+    pagination: MenuPagination
+
+
+def channels_with_menu(menu_id: UUID) -> list[MenuSalesChannel]:
+    return [
+        MenuSalesChannel(
+            id=channel.id,
+            type=channel.type,
+            name=channel.name,
+            location_id=channel.location_id,
+        )
+        for channel in SALES_CHANNELS
+        if channel.menu_id == menu_id
+    ]
 
 
 MENUS = [
     Menu(
-        id="menu_001",
+        id=ids.RESTAURANT_MENU,
         name="Restaurant menu",
         currency="EUR",
-        sales_channels=[
-            SalesChannel(location_id="loc_001", type="dining_room", name="Dining room"),
-            SalesChannel(location_id="loc_001", type="counter", name="Counter"),
-            SalesChannel(location_id="loc_002", type="dining_room", name="Dining room"),
-        ],
+        sales_channels=channels_with_menu(ids.RESTAURANT_MENU),
         items=[
-            PricedMenuItem(menu_item_id="item_001", price="8.50"),
-            PricedMenuItem(menu_item_id="item_002", price="3.00"),
+            PricedMenuItem(menu_item_id=ids.BURGER, price="8.50"),
+            PricedMenuItem(menu_item_id=ids.LEMONADE, price="3.00"),
         ],
     ),
     Menu(
-        id="menu_002",
+        id=ids.DELIVERY_MENU,
         name="Delivery menu",
         currency="EUR",
-        sales_channels=[
-            SalesChannel(location_id="loc_001", type="aggregator", name="Bolt Food"),
-            SalesChannel(location_id="loc_002", type="aggregator", name="Bolt Food"),
-        ],
-        items=[PricedMenuItem(menu_item_id="item_001", price="9.50")],
+        sales_channels=channels_with_menu(ids.DELIVERY_MENU),
+        items=[PricedMenuItem(menu_item_id=ids.BURGER, price="9.50")],
     ),
 ]
 
 MENU_NOT_FOUND = error_response(
     "The menu doesn't exist in your organization.",
     "menu_not_found",
-    "Menu menu_999 doesn't exist.",
+    f"Menu {ids.UNKNOWN} doesn't exist.",
 )
 MENU_OR_ITEM_NOT_FOUND = error_response(
     "The menu (`menu_not_found`) or the menu item (`menu_item_not_found`) "
     "doesn't exist in your organization.",
     "menu_not_found",
-    "Menu menu_999 doesn't exist.",
+    f"Menu {ids.UNKNOWN} doesn't exist.",
 )
 
 
-def find_menu(menu_id: str) -> Menu:
+def find_menu(menu_id: UUID) -> Menu:
     for menu in MENUS:
         if menu.id == menu_id:
             return menu
     raise ApiError(404, "menu_not_found", f"Menu {menu_id} doesn't exist.")
 
 
+def is_sold_in_location(menu_item_id: UUID, location_id: UUID) -> bool:
+    menu_ids = {
+        channel.menu_id
+        for channel in SALES_CHANNELS
+        if channel.location_id == location_id
+    }
+    return any(
+        item.menu_item_id == menu_item_id
+        for menu in MENUS
+        if menu.id in menu_ids
+        for item in menu.items
+    )
+
+
 @router.get(
     "",
     operation_id="listMenus",
     summary="List menus",
-    response_description="A page of menus.",
-    responses={422: INVALID_REQUEST},
+    response_description="List of menus.",
+    responses={422: INVALID_QUERY},
 )
-def list_menus(limit: Limit = 20, offset: Offset = 0) -> MenuList:
+def list_menus(page: Page = 1) -> MenuList:
     """Returns the menus of your organization without their menu items and
     sales channels. To see them, get one menu."""
-    page = [
-        MenuSummary(id=menu.id, name=menu.name, currency=menu.currency)
-        for menu in MENUS[offset : offset + limit]
-    ]
-    return MenuList(items=page, total=len(MENUS))
+    return MenuList(**get_page(MENUS, page))
 
 
 @router.get(

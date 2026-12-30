@@ -1,17 +1,22 @@
 """Menu items: dishes, drinks, and combos that the organization sells."""
 
-from typing import Annotated
+from typing import Annotated, Literal
+from uuid import UUID
 
 from fastapi import APIRouter, Path, Query
 from pydantic import BaseModel, Field
+from pydantic.json_schema import SkipJsonSchema
 
-from .errors import INVALID_REQUEST, ApiError, error_response, invalid_request
-from .pagination import Limit, Offset
-from .schemas import Changes
+from . import sample_ids as ids
+from .errors import INVALID_QUERY, ApiError, error_response
+from .pagination import Page, Pagination, get_page
+from .schemas import Changes, id_field, nullable
 
 router = APIRouter(prefix="/menu-items", tags=["Menu items"])
 
-MenuItemId = Annotated[str, Path(description="Menu item ID.", examples=["item_001"])]
+MenuItemId = Annotated[
+    UUID, Path(description="Menu item ID.", examples=[str(ids.BURGER)])
+]
 
 Name = Annotated[
     str,
@@ -47,6 +52,16 @@ Allergens = Annotated[
 PreparationTime = Annotated[
     int, Field(ge=1, description="Preparation time in minutes.", examples=[15])
 ]
+ImageSource = Annotated[
+    str,
+    Field(
+        pattern=r"^https://.+",
+        description="Public HTTPS address of the photo: JPEG or PNG, up to 10 MB. "
+        "ServeFlow downloads the photo and stores its own copy.",
+        examples=["https://example.com/photos/burger.jpg"],
+    ),
+]
+MenuItemStatus = Literal["active", "inactive"]
 
 
 class NewMenuItem(BaseModel):
@@ -55,15 +70,26 @@ class NewMenuItem(BaseModel):
     category: Category
     allergens: Allergens = []
     preparation_time: PreparationTime
+    image_url: ImageSource | SkipJsonSchema[None] = Field(
+        default=None, json_schema_extra=lambda schema: schema.pop("default", None)
+    )
 
 
 class MenuItem(BaseModel):
-    id: str = Field(description="Menu item ID.", examples=["item_001"])
+    id: UUID = id_field("Menu item ID.", ids.BURGER)
     name: Name
     description: Description
     category: Category
     allergens: Allergens
     preparation_time: PreparationTime
+    image_url: str | None = Field(
+        description="Address of the photo in ServeFlow. `null` if there is no photo.",
+        examples=[f"https://images.serveflow.example/{ids.BURGER}.jpg"],
+        json_schema_extra=nullable,
+    )
+    status: MenuItemStatus = Field(
+        description="Guests can order only `active` menu items.", examples=["active"]
+    )
 
 
 class MenuItemChanges(Changes):
@@ -72,45 +98,76 @@ class MenuItemChanges(Changes):
     category: Category = None
     allergens: Allergens = None
     preparation_time: PreparationTime = None
+    image_url: ImageSource = None
+    status: MenuItemStatus = Field(
+        default=None,
+        description="Send `inactive` to deactivate the menu item or `active` to "
+        "activate it.",
+        examples=["inactive"],
+    )
+
+
+class MenuItemPagination(Pagination):
+    total_items: int = Field(description="Total number of menu items.", examples=[3])
 
 
 class MenuItemList(BaseModel):
     items: list[MenuItem] = Field(description="Menu items on this page.")
-    total: int = Field(
-        description="Number of menu items on all pages.", examples=[2]
-    )
+    pagination: MenuItemPagination
+
+
+def image_address(menu_item_id: UUID) -> str:
+    return f"https://images.serveflow.example/{menu_item_id}.jpg"
 
 
 MENU_ITEMS = [
     MenuItem(
-        id="item_001",
+        id=ids.BURGER,
         name="Classic burger",
         description="Beef patty, cheddar, pickles, and house sauce.",
         category="Burgers",
         allergens=["gluten", "milk"],
         preparation_time=15,
+        image_url=image_address(ids.BURGER),
+        status="active",
     ),
     MenuItem(
-        id="item_002",
+        id=ids.LEMONADE,
         name="Lemonade",
         description="Homemade lemonade with mint.",
         category="Drinks",
         allergens=[],
         preparation_time=3,
+        image_url=None,
+        status="active",
+    ),
+    # This menu item isn't in any menu.
+    MenuItem(
+        id=ids.TIRAMISU,
+        name="Tiramisu",
+        description="Classic tiramisu with espresso.",
+        category="Desserts",
+        allergens=["eggs", "gluten", "milk"],
+        preparation_time=5,
+        image_url=None,
+        status="active",
     ),
 ]
 
 MENU_ITEM_NOT_FOUND = error_response(
     "The menu item doesn't exist in your organization.",
     "menu_item_not_found",
-    "Menu item item_999 doesn't exist.",
+    f"Menu item {ids.UNKNOWN} doesn't exist.",
 )
-INVALID_MENU_ITEM = invalid_request(
-    "preparation_time: Input should be greater than or equal to 1"
+INVALID_MENU_ITEM = error_response(
+    "A field is invalid (`invalid_request`), or ServeFlow can't download the photo "
+    "(`invalid_image`).",
+    "invalid_image",
+    "ServeFlow can't download the photo from image_url.",
 )
 
 
-def find_menu_item(menu_item_id: str) -> MenuItem:
+def find_menu_item(menu_item_id: UUID) -> MenuItem:
     for menu_item in MENU_ITEMS:
         if menu_item.id == menu_item_id:
             return menu_item
@@ -119,28 +176,38 @@ def find_menu_item(menu_item_id: str) -> MenuItem:
     )
 
 
+def save_image(image_url: str | None, menu_item_id: UUID) -> str | None:
+    """The stub doesn't download photos. It rejects only addresses with `wrong`."""
+    if image_url is None:
+        return None
+    if "wrong" in image_url:
+        raise ApiError(
+            422, "invalid_image", "ServeFlow can't download the photo from image_url."
+        )
+    return image_address(menu_item_id)
+
+
 @router.get(
     "",
     operation_id="listMenuItems",
     summary="List menu items",
-    response_description="A page of menu items.",
-    responses={422: INVALID_REQUEST},
+    response_description="List of menu items.",
+    responses={422: INVALID_QUERY},
 )
 def list_menu_items(
     category: Annotated[
-        str | None,
+        str | SkipJsonSchema[None],
         Query(
             description="Return only the menu items of this category.",
             examples=["Burgers"],
         ),
     ] = None,
-    limit: Limit = 20,
-    offset: Offset = 0,
+    page: Page = 1,
 ) -> MenuItemList:
     """Returns the menu items of your organization, including those that
     aren't in any menu."""
     found = [item for item in MENU_ITEMS if category in (None, item.category)]
-    return MenuItemList(items=found[offset : offset + limit], total=len(found))
+    return MenuItemList(**get_page(found, page))
 
 
 @router.post(
@@ -157,7 +224,9 @@ def create_menu_item(body: NewMenuItem) -> MenuItem:
     Guests can't order a new menu item yet. To start selling it, add it to a
     menu with a price: see **Add a menu item to a menu**.
     """
-    return MenuItem(id="item_003", **body.model_dump())
+    fields = body.model_dump()
+    fields["image_url"] = save_image(body.image_url, ids.NEW_MENU_ITEM)
+    return MenuItem(id=ids.NEW_MENU_ITEM, status="active", **fields)
 
 
 @router.get(
@@ -180,28 +249,19 @@ def get_menu_item(menu_item_id: MenuItemId) -> MenuItem:
     responses={404: MENU_ITEM_NOT_FOUND, 422: INVALID_MENU_ITEM},
 )
 def update_menu_item(menu_item_id: MenuItemId, body: MenuItemChanges) -> MenuItem:
-    """Changes the fields that you send. Other fields stay the same.
+    """Changes the fields that you send. Other fields stay the same. The change
+    applies to all menus that include the menu item.
 
-    The change applies to all menus that include the menu item.
+    To stop selling a menu item for good, deactivate it: send `status` with the
+    value `inactive`. Guests can no longer order it in any location. It stays in
+    your menus with its prices, and existing orders don't change. You can activate
+    it again at any time.
+
+    To stop selling a menu item for a short time in one location, mark it as
+    unavailable instead.
     """
-    return find_menu_item(menu_item_id).model_copy(
-        update=body.model_dump(exclude_unset=True)
-    )
-
-
-@router.delete(
-    "/{menu_item_id}",
-    status_code=204,
-    operation_id="deleteMenuItem",
-    summary="Delete a menu item",
-    response_description="The menu item is deleted.",
-    responses={404: MENU_ITEM_NOT_FOUND},
-)
-def delete_menu_item(menu_item_id: MenuItemId) -> None:
-    """Deletes the menu item and removes it from all menus. Existing orders
-    don't change.
-
-    To stop selling a menu item for a short time, mark it as unavailable
-    instead.
-    """
-    find_menu_item(menu_item_id)
+    menu_item = find_menu_item(menu_item_id)
+    changes = body.model_dump(exclude_unset=True)
+    if body.image_url:
+        changes["image_url"] = save_image(body.image_url, menu_item_id)
+    return menu_item.model_copy(update=changes)

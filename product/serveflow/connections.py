@@ -1,23 +1,26 @@
 """Connections: links between locations and delivery aggregators."""
 
 from typing import Annotated, Literal
+from uuid import UUID
 
 from fastapi import APIRouter, Path, Query
 from pydantic import BaseModel, Field, SecretStr
+from pydantic.json_schema import SkipJsonSchema
 
-from .errors import INVALID_REQUEST, ApiError, error_response
+from . import sample_ids as ids
+from .errors import INVALID_QUERY, ApiError, error_response
 from .locations import find_location
 from .menus import find_menu
-from .pagination import Limit, Offset
-from .schemas import Changes
+from .pagination import Page, Pagination, get_page
+from .schemas import Changes, id_field
 
 router = APIRouter(prefix="/connections", tags=["Connections"])
 
-ConnectionId = Annotated[str, Path(description="Connection ID.", examples=["con_001"])]
-
-LocationId = Annotated[
-    str, Field(description="Location that you connect.", examples=["loc_001"])
+ConnectionId = Annotated[
+    UUID, Path(description="Connection ID.", examples=[str(ids.ACTIVE_CONNECTION)])
 ]
+
+LocationId = Annotated[UUID, id_field("Location that you connect.", ids.RIGA_CENTER)]
 Provider = Annotated[
     Literal["bolt_food", "wolt"],
     Field(description="Delivery aggregator.", examples=["wolt"]),
@@ -31,11 +34,11 @@ ExternalId = Annotated[
     ),
 ]
 MenuId = Annotated[
-    str,
-    Field(
-        description="Menu that the location sells through the delivery aggregator. "
+    UUID,
+    id_field(
+        "Menu that the location sells through the delivery aggregator. "
         "Its currency must match the currency of the location.",
-        examples=["menu_002"],
+        ids.DELIVERY_MENU,
     ),
 ]
 
@@ -65,7 +68,7 @@ class NewConnection(BaseModel):
 
 
 class Connection(BaseModel):
-    id: str = Field(description="Connection ID.", examples=["con_001"])
+    id: UUID = id_field("Connection ID.", ids.ACTIVE_CONNECTION)
     location_id: LocationId
     provider: Provider
     external_id: ExternalId
@@ -91,29 +94,32 @@ class ConnectionChanges(Changes):
     )
 
 
+class ConnectionPagination(Pagination):
+    total_items: int = Field(
+        description="Total number of connections that match the filter.", examples=[2]
+    )
+
+
 class ConnectionList(BaseModel):
     items: list[Connection] = Field(description="Connections on this page.")
-    total: int = Field(
-        description="Number of connections on all pages that match the filter.",
-        examples=[2],
-    )
+    pagination: ConnectionPagination
 
 
 CONNECTIONS = [
     Connection(
-        id="con_001",
-        location_id="loc_001",
+        id=ids.ACTIVE_CONNECTION,
+        location_id=ids.RIGA_CENTER,
         provider="bolt_food",
         external_id="store-4402",
-        menu_id="menu_002",
+        menu_id=ids.DELIVERY_MENU,
         status="active",
     ),
     Connection(
-        id="con_002",
-        location_id="loc_002",
+        id=ids.BROKEN_CONNECTION,
+        location_id=ids.OLD_TOWN,
         provider="bolt_food",
         external_id="store-4417",
-        menu_id="menu_002",
+        menu_id=ids.DELIVERY_MENU,
         status="error",
     ),
 ]
@@ -121,7 +127,7 @@ CONNECTIONS = [
 CONNECTION_NOT_FOUND = error_response(
     "The connection doesn't exist in your organization.",
     "connection_not_found",
-    "Connection con_999 doesn't exist.",
+    f"Connection {ids.UNKNOWN} doesn't exist.",
 )
 INVALID_CONNECTION = error_response(
     "The delivery aggregator didn't accept the credentials "
@@ -131,7 +137,7 @@ INVALID_CONNECTION = error_response(
 )
 
 
-def find_connection(connection_id: str) -> Connection:
+def find_connection(connection_id: UUID) -> Connection:
     for connection in CONNECTIONS:
         if connection.id == connection_id:
             return connection
@@ -154,19 +160,18 @@ def check_credentials(credentials: Credentials | None) -> None:
     "",
     operation_id="listConnections",
     summary="List connections",
-    response_description="A page of connections.",
-    responses={422: INVALID_REQUEST},
+    response_description="List of connections.",
+    responses={422: INVALID_QUERY},
 )
 def list_connections(
     location_id: Annotated[
-        str | None,
+        UUID | SkipJsonSchema[None],
         Query(
             description="Return only the connections of this location.",
-            examples=["loc_001"],
+            examples=[str(ids.RIGA_CENTER)],
         ),
     ] = None,
-    limit: Limit = 20,
-    offset: Offset = 0,
+    page: Page = 1,
 ) -> ConnectionList:
     """Returns the connections of your organization to delivery aggregators."""
     found = [
@@ -174,7 +179,7 @@ def list_connections(
         for connection in CONNECTIONS
         if location_id in (None, connection.location_id)
     ]
-    return ConnectionList(items=found[offset : offset + limit], total=len(found))
+    return ConnectionList(**get_page(found, page))
 
 
 @router.post(
@@ -188,12 +193,12 @@ def list_connections(
             "The location (`location_not_found`) or the menu (`menu_not_found`) "
             "doesn't exist in your organization.",
             "location_not_found",
-            "Location loc_999 doesn't exist.",
+            f"Location {ids.UNKNOWN} doesn't exist.",
         ),
         409: error_response(
             "The location already has a connection to this delivery aggregator.",
             "connection_exists",
-            "Location loc_001 is already connected to bolt_food.",
+            f"Location {ids.RIGA_CENTER} is already connected to bolt_food.",
         ),
         422: INVALID_CONNECTION,
     },
@@ -222,7 +227,7 @@ def create_connection(body: NewConnection) -> Connection:
             )
     check_credentials(body.credentials)
     return Connection(
-        id="con_003", status="active", **body.model_dump(exclude={"credentials"})
+        id=ids.NEW_CONNECTION, status="active", **body.model_dump(exclude={"credentials"})
     )
 
 
@@ -248,7 +253,7 @@ def get_connection(connection_id: ConnectionId) -> Connection:
             "The connection (`connection_not_found`) or the menu "
             "(`menu_not_found`) doesn't exist in your organization.",
             "connection_not_found",
-            "Connection con_999 doesn't exist.",
+            f"Connection {ids.UNKNOWN} doesn't exist.",
         ),
         422: INVALID_CONNECTION,
     },

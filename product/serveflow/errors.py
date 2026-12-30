@@ -5,6 +5,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from . import sample_ids as ids
+
 
 class Error(BaseModel):
     code: str = Field(
@@ -13,7 +15,7 @@ class Error(BaseModel):
     )
     message: str = Field(
         description="Explanation for a developer. The text can change.",
-        examples=["Location loc_999 doesn't exist."],
+        examples=[f"Location {ids.UNKNOWN} doesn't exist."],
     )
 
 
@@ -46,7 +48,19 @@ def invalid_request(message: str) -> dict:
     )
 
 
-INVALID_REQUEST = invalid_request("limit: Input should be less than or equal to 100")
+def invalid_id(name: str) -> dict:
+    return error_response(
+        "An ID in the path isn't a valid UUID.",
+        "invalid_request",
+        f"{name}: Input should be a valid UUID",
+    )
+
+
+INVALID_QUERY = error_response(
+    "A query parameter is invalid.",
+    "invalid_request",
+    "page: Input should be greater than or equal to 1",
+)
 
 
 def add_error_handlers(app: FastAPI) -> None:
