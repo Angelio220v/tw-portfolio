@@ -386,7 +386,7 @@ erDiagram
     }
     WebhookSubscription {
         string url
-        string[] event_types
+        string[] entities "order, order_line, payment, refund"
         string status "active, disabled"
     }
 ```

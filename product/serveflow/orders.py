@@ -25,6 +25,8 @@ OrderStatus = Literal[
     "closed",
     "canceled",
 ]
+OrderLineStatus = Literal["pending", "cooking", "ready", "served", "canceled"]
+OrderType = Literal["dine_in", "pickup", "delivery"]
 
 
 class SelectedModifier(BaseModel):
@@ -33,6 +35,7 @@ class SelectedModifier(BaseModel):
 
 
 class OrderLine(BaseModel):
+    id: str = Field(description="Order line ID.", examples=["line_001"])
     menu_item_id: str = Field(description="Menu item ID.", examples=["item_001"])
     quantity: int = Field(description="Number of menu items.", examples=[2])
     unit_price: str = Field(
@@ -46,7 +49,7 @@ class OrderLine(BaseModel):
     comment: str | None = Field(
         description="Comment for the kitchen.", examples=["No pickles"]
     )
-    status: Literal["pending", "cooking", "ready", "served", "canceled"] = Field(
+    status: OrderLineStatus = Field(
         description="Status of the order line in the kitchen.", examples=["pending"]
     )
 
@@ -60,7 +63,7 @@ class OrderSummary(BaseModel):
         description="Order ID in the delivery aggregator. `null` for other orders.",
         examples=["BF-58213"],
     )
-    type: Literal["dine_in", "pickup", "delivery"] = Field(
+    type: OrderType = Field(
         description="How the guest gets the order.", examples=["delivery"]
     )
     status: OrderStatus = Field(
@@ -128,6 +131,7 @@ ORDERS = [
         currency="EUR",
         lines=[
             OrderLine(
+                id="line_001",
                 menu_item_id="item_001",
                 quantity=2,
                 unit_price="9.50",
@@ -152,6 +156,7 @@ ORDERS = [
         currency="EUR",
         lines=[
             OrderLine(
+                id="line_002",
                 menu_item_id="item_001",
                 quantity=1,
                 unit_price="9.50",
@@ -178,6 +183,7 @@ ORDERS = [
         currency="EUR",
         lines=[
             OrderLine(
+                id="line_003",
                 menu_item_id="item_001",
                 quantity=1,
                 unit_price="8.50",
@@ -186,6 +192,7 @@ ORDERS = [
                 status="cooking",
             ),
             OrderLine(
+                id="line_004",
                 menu_item_id="item_002",
                 quantity=2,
                 unit_price="3.00",
@@ -212,6 +219,7 @@ ORDERS = [
         currency="EUR",
         lines=[
             OrderLine(
+                id="line_005",
                 menu_item_id="item_002",
                 quantity=1,
                 unit_price="3.00",
