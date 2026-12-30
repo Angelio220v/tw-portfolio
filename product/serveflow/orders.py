@@ -119,6 +119,29 @@ class Order(OrderSummary):
     lines: list[OrderLine] = Field(description="Menu items in the order.")
 
 
+class StatusChange(BaseModel):
+    status: OrderStatus = Field(
+        description="Status that the order got.", examples=["accepted"]
+    )
+    occurred_at: datetime = Field(
+        description="Time when the order got the status, in UTC.",
+        examples=["2026-12-29T12:11:00Z"],
+    )
+
+
+class OrderHistory(BaseModel):
+    items: list[StatusChange] = Field(
+        description="Order statuses, the oldest first. The last one is the current "
+        "status.",
+        examples=[
+            [
+                {"status": "new", "occurred_at": "2026-12-29T12:10:00Z"},
+                {"status": "accepted", "occurred_at": "2026-12-29T12:11:00Z"},
+            ]
+        ],
+    )
+
+
 class OrderPagination(Pagination):
     total_items: int = Field(
         description="Total number of orders that match the filters.", examples=[4]
@@ -256,6 +279,23 @@ ORDERS = [
     ),
 ]
 
+HISTORY = {
+    ids.DELIVERY_ORDER: [
+        StatusChange(status="new", occurred_at="2026-12-29T12:30:00Z"),
+    ],
+    ids.SCHEDULED_ORDER: [
+        StatusChange(status="new", occurred_at="2026-12-29T12:10:00Z"),
+        StatusChange(status="accepted", occurred_at="2026-12-29T12:11:00Z"),
+    ],
+    ids.COUNTER_ORDER: [
+        StatusChange(status="accepted", occurred_at="2026-12-29T12:05:00Z"),
+        StatusChange(status="in_preparation", occurred_at="2026-12-29T12:05:01Z"),
+    ],
+    ids.DINE_IN_ORDER: [
+        StatusChange(status="open", occurred_at="2026-12-29T11:50:00Z"),
+    ],
+}
+
 ORDER_NOT_FOUND = error_response(
     "The order doesn't exist in your organization.",
     "order_not_found",
@@ -347,6 +387,20 @@ def list_orders(
 def get_order(order_id: OrderId) -> Order:
     """Returns one order with its order lines."""
     return find_order(order_id)
+
+
+@router.get(
+    "/{order_id}/history",
+    operation_id="getOrderHistory",
+    summary="Get the history of an order",
+    response_description="Order statuses with the time of each one.",
+    responses={404: ORDER_NOT_FOUND},
+)
+def get_order_history(order_id: OrderId) -> OrderHistory:
+    """Returns all statuses that the order has had and the time when it got each
+    of them. The history doesn't include the statuses of order lines."""
+    find_order(order_id)
+    return OrderHistory(items=HISTORY[order_id])
 
 
 @router.post(

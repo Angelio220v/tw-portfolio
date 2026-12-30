@@ -70,6 +70,8 @@ ready when both stations finish.
   status.
 - **Final statuses don't change.** After an order reaches a final status,
   ServeFlow doesn't accept any changes to it.
+- **Status history.** ServeFlow saves every status of an order and the time
+  when the order got it.
 
 ## Order statuses
 
