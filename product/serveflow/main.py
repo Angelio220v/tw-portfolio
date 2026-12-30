@@ -12,7 +12,7 @@ from . import (
     webhooks,
 )
 from .auth import require_token
-from .errors import UNAUTHORIZED, add_error_handlers
+from .errors import UNAUTHORIZED, add_error_handlers, invalid_id
 
 app = FastAPI(
     title="ServeFlow API",
@@ -35,7 +35,8 @@ app = FastAPI(
         {
             "name": "Menu items",
             "description": "Dishes, drinks, and combos of your organization. A "
-            "menu item has no price: each menu sets its own.",
+            "menu item has no price: each menu sets its own. You manage "
+            "modifiers and ingredients in the management console.",
         },
         {
             "name": "Unavailable items",
@@ -67,38 +68,18 @@ app = FastAPI(
 )
 add_error_handlers(app)
 
-for resource in (
-    locations,
-    menus,
-    menu_items,
-    unavailable_items,
-    connections,
-    orders,
-    webhooks,
+for resource, id_name in (
+    (locations, "location_id"),
+    (menus, "menu_id"),
+    (menu_items, "menu_item_id"),
+    (unavailable_items, "menu_item_id"),
+    (connections, "connection_id"),
+    (orders, "order_id"),
+    (webhooks, "subscription_id"),
 ):
     app.include_router(
         resource.router,
         prefix="/v1",
         dependencies=[Depends(require_token)],
-        responses={401: UNAUTHORIZED},
+        responses={401: UNAUTHORIZED, 422: invalid_id(id_name)},
     )
-
-
-def build_openapi() -> dict:
-    """Remove the 422 responses that FastAPI adds to every request with parameters.
-
-    Endpoints that can return 422 describe it themselves with INVALID_REQUEST.
-    """
-    if app.openapi_schema is None:
-        schema = FastAPI.openapi(app)
-        for path in [*schema["paths"].values(), *schema["webhooks"].values()]:
-            for operation in path.values():
-                if "HTTPValidationError" in str(operation["responses"].get("422")):
-                    del operation["responses"]["422"]
-        schema["components"]["schemas"].pop("HTTPValidationError", None)
-        schema["components"]["schemas"].pop("ValidationError", None)
-        app.openapi_schema = schema
-    return app.openapi_schema
-
-
-app.openapi = build_openapi
